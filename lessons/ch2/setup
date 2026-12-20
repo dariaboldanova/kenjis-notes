@@ -1,0 +1,157 @@
+#!/usr/bin/env python3
+import os
+import random
+import shutil
+from collections import deque
+
+home = os.path.expanduser("~")
+work = os.path.join(home, "work")
+maze = os.path.join(work, "maze")
+ref = os.path.join(home, ".kenji", "ref")
+
+FRUITS = ["cherry", "strawberry", "orange", "apple", "melon", "bell", "key"]
+
+
+def bfs(n, edges, src, dst):
+    graph = [[] for _ in range(n)]
+    for a, b in edges:
+        graph[a].append(b)
+    dist = {src: 0}
+    queue = deque([src])
+    while queue:
+        cur = queue.popleft()
+        if cur == dst:
+            return dist[cur]
+        for nxt in graph[cur]:
+            if nxt not in dist:
+                dist[nxt] = dist[cur] + 1
+                queue.append(nxt)
+    return None
+
+
+def build(seed):
+    rnd = random.Random(seed)
+    pool = FRUITS + ["corridor %d" % i for i in range(1, 21)] + ["hall%d" % i for i in range(1, 17)]
+    rnd.shuffle(pool)
+    hidden = set(rnd.sample(pool, 6))
+
+    def next_name():
+        n = pool.pop()
+        return "." + n if n in hidden else n
+
+    names = [""]
+    parent = [None]
+    depth = [0]
+
+    def add(name, p):
+        names.append(name)
+        parent.append(p)
+        depth.append(depth[p] + 1)
+        return len(names) - 1
+
+    def anc(i):
+        res = []
+        while parent[i] is not None:
+            i = parent[i]
+            res.append(i)
+        return res
+
+    start = add("start", 0)
+    for _ in range(30):
+        cand = [i for i in range(len(names)) if depth[i] <= 4 and i != start]
+        add(next_name(), rnd.choice(cand))
+    cand = [i for i in range(1, len(names)) if depth[i] == 3]
+    cur = rnd.choice(cand)
+    while depth[cur] < 7:
+        cur = add(next_name(), cur)
+    deepest = add(".ghost house", cur)
+    cand = [i for i in range(1, len(names)) if 2 <= depth[i] <= 5 and i != start]
+    exit_i = add("exit", rnd.choice(cand))
+    n = len(names)
+
+    used = set()
+    loops = []
+    for _ in range(2):
+        cand = [i for i in range(n) if depth[i] >= 3 and i not in used]
+        a = rnd.choice(cand)
+        b = rnd.choice([x for x in anc(a) if depth[x] >= 1])
+        loops.append((a, b))
+        used.add(a)
+    shorts = []
+    for _ in range(4):
+        cand = [i for i in range(1, n) if i not in used]
+        a = rnd.choice(cand)
+        banned = set(anc(a)) | {a}
+        b = rnd.choice([x for x in range(n) if x not in banned])
+        shorts.append((a, b))
+        used.add(a)
+
+    tree_edges = []
+    for i in range(1, n):
+        tree_edges.append((i, parent[i]))
+        tree_edges.append((parent[i], i))
+    portal_edges = loops + shorts
+    d_tree = bfs(n, tree_edges, start, exit_i)
+    d_dir = bfs(n, tree_edges + portal_edges, start, exit_i)
+    d_und = bfs(n, tree_edges + portal_edges + [(b, a) for a, b in portal_edges], start, exit_i)
+    if d_dir is None or d_dir < 4 or d_tree - d_dir < 2 or not d_und < d_dir:
+        return None
+    if not any(t == r or t in anc(r) for _, t in shorts for r, _ in loops):
+        return None
+
+    dots = {i for i in range(1, n) if rnd.random() < 0.7} | {deepest}
+    return dict(names=names, parent=parent, loops=loops, shorts=shorts,
+                deepest=deepest, dots=dots, moves=d_dir)
+
+
+def main():
+    m = None
+    for seed in range(1, 20000):
+        try:
+            m = build(seed)
+        except (IndexError, ValueError):
+            m = None
+        if m:
+            break
+    if not m:
+        raise SystemExit("не удалось построить лабиринт")
+
+    names, parent = m["names"], m["parent"]
+    n = len(names)
+
+    def rel(i):
+        parts = []
+        while i != 0:
+            parts.append(names[i])
+            i = parent[i]
+        return "/".join(reversed(parts))
+
+    shutil.rmtree(maze, ignore_errors=True)
+    os.makedirs(maze, exist_ok=True)
+    for i in range(1, n):
+        os.makedirs(os.path.join(maze, rel(i)), exist_ok=True)
+    for i in m["dots"]:
+        with open(os.path.join(maze, rel(i), "dot"), "w") as f:
+            f.write("o\n")
+    for a, b in m["loops"] + m["shorts"]:
+        link = os.path.join(maze, rel(a), "portal")
+        target = os.path.join(maze, rel(b)) if b else maze
+        os.symlink(os.path.relpath(target, os.path.dirname(link)), link)
+
+    os.makedirs(ref, exist_ok=True)
+    answers = {
+        "ch2.rooms": str(n),
+        "ch2.deep": rel(m["deepest"]),
+        "ch2.moves": str(m["moves"]),
+        "ch2.loops": "\n".join(sorted(rel(a) + "/portal" for a, _ in m["loops"])),
+    }
+    for name, text in answers.items():
+        with open(os.path.join(ref, name), "w") as f:
+            f.write(text + "\n")
+    for old in ("rooms.txt", "deep.txt", "moves.txt", "loops.txt"):
+        p = os.path.join(work, old)
+        if os.path.exists(p):
+            os.remove(p)
+
+
+main()

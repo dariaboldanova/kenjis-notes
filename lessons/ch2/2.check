@@ -1,0 +1,4 @@
+f="$HOME/work/deep.txt"
+[ -s "$f" ] || exit 1
+got=$(head -n1 "$f" | sed -e "s#^$HOME/work/maze/##" -e 's#^\./##' -e 's#^maze/##' -e 's#/*$##' -e 's/[[:space:]]*$//')
+[ "$got" = "$(cat "$HOME/.kenji/ref/ch2.deep")" ]

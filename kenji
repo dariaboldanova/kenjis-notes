@@ -1,58 +1,83 @@
 #!/bin/bash
 ROOT="$(dirname "$(readlink -f "$0")")"
-LESSON="$ROOT/lessons/ch1"
-INTRO="$ROOT/lessons/intro.txt"
+LESSONS="$ROOT/lessons"
+INTRO="$LESSONS/intro.txt"
 DIR="$HOME/.kenji"
-FILE="$DIR/progress"
+STATE="$DIR/state"
 
 mkdir -p "$DIR" "$HOME/work"
-[ -f "$FILE" ] || echo 0 > "$FILE"
-step=$(cat "$FILE")
-total=$(ls "$LESSON"/[0-9]*.txt | wc -l)
+[ -f "$STATE" ] || echo "1 0" > "$STATE"
+read -r ch step < "$STATE"
+total_ch=$(ls -d "$LESSONS"/ch[0-9]* 2>/dev/null | wc -l)
+CH="$LESSONS/ch$ch"
+total=0
+[ -d "$CH" ] && total=$(ls "$CH"/[0-9]*.txt 2>/dev/null | wc -l)
+
+run_setup() {
+  [ -x "$1/setup" ] && "$1/setup"
+}
 
 case "$1" in
   status)
-    echo "Шаг $step из $total"
+    if [ "$ch" -gt "$total_ch" ]; then
+      echo "Все главы пройдены."
+    else
+      echo "Глава $ch из $total_ch, шаг $step из $total"
+    fi
     ;;
   hint)
-    if [ "$step" -ge 1 ] && [ "$step" -le "$total" ]; then
-      cat "$LESSON/$step.hint"
+    if [ "$ch" -le "$total_ch" ] && [ "$step" -ge 1 ] && [ "$step" -le "$total" ]; then
+      cat "$CH/$step.hint"
     else
       echo "Пока подсказок нет."
     fi
     ;;
   reset)
-    echo 0 > "$FILE"
-    "$ROOT/zv-gen"
+    echo "1 0" > "$STATE"
+    run_setup "$LESSONS/ch1"
     echo "Прогресс сброшен."
     ;;
+  goto)
+    if [ -n "$KENJI_DEV" ] && [ -d "$LESSONS/ch$2" ]; then
+      echo "$2 0" > "$STATE"
+      echo "Переход к главе $2 (режим разработки)."
+    else
+      echo "Неизвестная команда."
+    fi
+    ;;
   *)
-    if [ "$step" -eq 0 ]; then
-      cat "$INTRO"
-      echo
-      read -r -p "Нажми Enter, чтобы продолжить... "
-      echo
-      cat "$LESSON/story.txt"
+    if [ "$ch" -gt "$total_ch" ]; then
+      echo "Все главы пройдены."
+    elif [ "$step" -eq 0 ]; then
+      if [ "$ch" -eq 1 ]; then
+        cat "$INTRO"
+        echo
+        read -r -p "Нажми Enter, чтобы продолжить... "
+        echo
+      fi
+      cat "$CH/story.txt"
       echo
       read -r -p "Нажми Enter, чтобы начать... "
       echo
-      "$ROOT/zv-gen"
-      echo 1 > "$FILE"
-      cat "$LESSON/1.txt"
-    elif [ "$step" -gt "$total" ]; then
-      echo "Глава уже пройдена."
-    elif bash "$LESSON/$step.check"; then
+      run_setup "$CH"
+      echo "$ch 1" > "$STATE"
+      cat "$CH/1.txt"
+    elif bash "$CH/$step.check"; then
       if [ "$step" -eq "$total" ]; then
-        echo $((step + 1)) > "$FILE"
+        echo "$((ch + 1)) 0" > "$STATE"
         echo "Верно!"
         echo
-        cat "$LESSON/end.txt"
+        cat "$CH/end.txt"
+        if [ "$((ch + 1))" -le "$total_ch" ]; then
+          echo
+          echo "История продолжается. Введи: kenji"
+        fi
       else
         next=$((step + 1))
-        echo "$next" > "$FILE"
+        echo "$ch $next" > "$STATE"
         echo "Верно!"
         echo
-        cat "$LESSON/$next.txt"
+        cat "$CH/$next.txt"
       fi
     else
       echo "Пока не то."

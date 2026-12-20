@@ -1,0 +1,6 @@
+f="$HOME/work/loops.txt"
+[ -s "$f" ] || exit 1
+norm() {
+  sed -e "s#^$HOME/work/maze/##" -e 's#^\./##' -e 's#^maze/##' -e 's/[[:space:]]*$//' -e '/^$/d' | LC_ALL=C sort -u
+}
+[ "$(norm < "$f")" = "$(norm < "$HOME/.kenji/ref/ch2.loops")" ]
