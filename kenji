@@ -1,0 +1,62 @@
+#!/bin/bash
+ROOT="$(dirname "$(readlink -f "$0")")"
+LESSON="$ROOT/lessons/ch1"
+INTRO="$ROOT/lessons/intro.txt"
+DIR="$HOME/.kenji"
+FILE="$DIR/progress"
+
+mkdir -p "$DIR" "$HOME/work"
+[ -f "$FILE" ] || echo 0 > "$FILE"
+step=$(cat "$FILE")
+total=$(ls "$LESSON"/[0-9]*.txt | wc -l)
+
+case "$1" in
+  status)
+    echo "Шаг $step из $total"
+    ;;
+  hint)
+    if [ "$step" -ge 1 ] && [ "$step" -le "$total" ]; then
+      cat "$LESSON/$step.hint"
+    else
+      echo "Пока подсказок нет."
+    fi
+    ;;
+  reset)
+    echo 0 > "$FILE"
+    "$ROOT/zv-gen"
+    echo "Прогресс сброшен."
+    ;;
+  *)
+    if [ "$step" -eq 0 ]; then
+      cat "$INTRO"
+      echo
+      read -r -p "Нажми Enter, чтобы продолжить... "
+      echo
+      cat "$LESSON/story.txt"
+      echo
+      read -r -p "Нажми Enter, чтобы начать... "
+      echo
+      "$ROOT/zv-gen"
+      echo 1 > "$FILE"
+      cat "$LESSON/1.txt"
+    elif [ "$step" -gt "$total" ]; then
+      echo "Глава уже пройдена."
+    elif bash "$LESSON/$step.check"; then
+      if [ "$step" -eq "$total" ]; then
+        echo $((step + 1)) > "$FILE"
+        echo "Верно!"
+        echo
+        cat "$LESSON/end.txt"
+      else
+        next=$((step + 1))
+        echo "$next" > "$FILE"
+        echo "Верно!"
+        echo
+        cat "$LESSON/$next.txt"
+      fi
+    else
+      echo "Пока не то."
+      echo "Нужна подсказка? Введи: kenji hint"
+    fi
+    ;;
+esac

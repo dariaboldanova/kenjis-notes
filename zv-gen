@@ -1,0 +1,59 @@
+#!/usr/bin/env python3
+import os, random, sys
+
+rnd = random.Random(1978)
+home = os.path.expanduser("~")
+work = os.path.join(home, "work")
+ref = os.path.join(home, ".kenji", "ref")
+
+names = ["INVADER", "GEEBEE", "KENJI", "UFO", "CANNON", "SQUID", "CRAB",
+         "OCTOPUS", "TAITO", "LASER", "NAMCO"]
+scores = [f"{rnd.choice(names)} {rnd.randrange(100, 16000, 50)}" for _ in range(60)]
+scores += ["KENJI 9000", "INVADER 12400", "CANNON 950"]
+rnd.shuffle(scores)
+
+totals = {"INVADER": 15400, "GEEBEE": 14200, "KENJI": 9800, "UFO": 9800,
+          "PADDLE": 7600, "SQUID": 6100, "CRAB": 5200, "OCTOPUS": 4300,
+          "TAITO": 3100, "LASER": 2500}
+journal = []
+for name, total in totals.items():
+    left = total
+    while left > 0:
+        chunk = min(left, rnd.randrange(200, 1700, 100))
+        left -= chunk
+        form = rnd.choice([name, name.lower(), name.capitalize()])
+        journal.append(f"{form} {chunk}")
+junk = ["N/A", "---", "5000k", "700pts"]
+for _ in range(25):
+    name = rnd.choice(list(totals))
+    form = rnd.choice([name, name.lower(), name.capitalize()])
+    journal.append(f"{form} {rnd.choice(junk)}")
+rnd.shuffle(journal)
+
+def answer():
+    s = {}
+    for line in journal:
+        n, p = line.split()
+        if p.isdigit():
+            s[n.upper()] = s.get(n.upper(), 0) + int(p)
+    top = sorted(s.items(), key=lambda kv: (-kv[1], kv[0]))[:3]
+    return ",".join(f"{n}:{v}" for n, v in top)
+
+if "--answer" in sys.argv:
+    print(answer())
+    sys.exit()
+
+def write(path, lines):
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+
+os.makedirs(work, exist_ok=True)
+os.makedirs(ref, exist_ok=True)
+write(os.path.join(work, "scores.txt"), scores)
+write(os.path.join(work, "journal.txt"), journal)
+write(os.path.join(ref, "scores.orig"), scores)
+write(os.path.join(ref, "journal.orig"), journal)
+for old in ("err.txt", "all.txt", "top.txt"):
+    p = os.path.join(work, old)
+    if os.path.exists(p):
+        os.remove(p)

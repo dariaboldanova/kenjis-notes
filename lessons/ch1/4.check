@@ -1,0 +1,8 @@
+f="$HOME/work/top.txt"
+ref="$HOME/.kenji/ref/journal.orig"
+test -s "$f" || exit 1
+want=$(awk '$2 ~ /^[0-9]+$/ {s[toupper($1)]+=$2} END{for(n in s) print n, s[n]}' "$ref" \
+  | LC_ALL=C sort -k2,2nr -k1,1 | head -3 \
+  | awk '{printf "%s%s:%s", (NR>1?",":""), $1, $2} END{print ""}')
+got=$(tr -d '[:space:]' < "$f")
+[ "$got" = "$want" ]

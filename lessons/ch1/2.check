@@ -1,0 +1,1 @@
+test -s "$HOME/work/all.txt" && grep -q "ОШИБКА" "$HOME/work/all.txt" && grep -q "обычный" "$HOME/work/all.txt"

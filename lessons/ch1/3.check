@@ -1,0 +1,5 @@
+f="$HOME/work/scores.txt"
+ref="$HOME/.kenji/ref/scores.orig"
+[ -s "$f" ] || exit 1
+[ "$(LC_ALL=C sort "$f")" = "$(LC_ALL=C sort "$ref")" ] || exit 1
+awk 'NR>1 && ($2+0) > prev {bad=1} {prev=$2+0} END{exit bad}' "$f"
