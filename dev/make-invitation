@@ -6,7 +6,7 @@ ROOT="$(dirname "$(dirname "$(readlink -f "$0")")")"
 code="$1"
 src="$2"
 if [ -z "$code" ] || [ ! -f "$src" ]; then
-  echo 'Использование: dev/make-invitation "слово1-слово2-слово3-слово4" dev/invitation.txt'
+  echo 'Использование: dev/make-invitation "слово1-слово2-слово3-слово4" ~/arcade-private/invitation.txt'
   exit 1
 fi
 key=$(printf '%s' "$code" | sha256sum | cut -c1-16)
