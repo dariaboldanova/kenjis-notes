@@ -1,0 +1,6 @@
+f="$HOME/work/final.txt"
+[ -s "$f" ] || exit 1
+got=$(tr -d '[:space:]' < "$f")
+[ -n "$got" ] || exit 1
+# сравниваем хэш введённого ключа с сохранённым (сам ключ нигде не лежит)
+[ "$(printf '%s' "$got" | sha256sum | cut -d' ' -f1)" = "$(cat "$(dirname "$0")/key.check")" ]

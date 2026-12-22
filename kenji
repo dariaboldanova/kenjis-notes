@@ -4,6 +4,7 @@ LESSONS="$ROOT/lessons"
 INTRO="$LESSONS/intro.txt"
 DIR="$HOME/.kenji"
 STATE="$DIR/state"
+FRAGS="$DIR/fragments"
 
 mkdir -p "$DIR" "$HOME/work"
 [ -f "$STATE" ] || echo "1 0" > "$STATE"
@@ -13,8 +14,29 @@ CH="$LESSONS/ch$ch"
 total=0
 [ -d "$CH" ] && total=$(ls "$CH"/[0-9]*.txt 2>/dev/null | wc -l)
 
-run_setup() {
-  [ -x "$1/setup" ] && "$1/setup"
+# run_hook ПАПКА ИМЯ [аргументы]: запустить необязательный файл главы
+# (setup, ensure, teardown, finish), если он есть и исполняемый.
+run_hook() {
+  [ -x "$1/$2" ] && "$1/$2" "${@:3}"
+}
+
+# остановить процессы всех глав (при сбросе и переходе)
+teardown_all() {
+  for d in "$LESSONS"/ch[0-9]*; do
+    run_hook "$d" teardown
+  done
+}
+
+# show ФАЙЛ: показать текст и запомнить из него строку
+# «Фрагмент для финала: СЛОВО» (для команды kenji fragments)
+show() {
+  cat "$1"
+  frag=$(sed -n '/^Фрагмент для финала:/{s/^Фрагмент для финала: *//; s/ *$//; p}' "$1" | head -n1)
+  if [ -n "$frag" ]; then
+    touch "$FRAGS"
+    { grep -v "^$ch " "$FRAGS"; echo "$ch $frag"; } > "$FRAGS.tmp"
+    mv "$FRAGS.tmp" "$FRAGS"
+  fi
 }
 
 case "$1" in
@@ -32,13 +54,31 @@ case "$1" in
       echo "Пока подсказок нет."
     fi
     ;;
+  fragments)
+    if [ -s "$FRAGS" ]; then
+      sort -n "$FRAGS" | while read -r n w; do echo "Глава $n: $w"; done
+    else
+      echo "Пока ни одного фрагмента."
+    fi
+    ;;
+  restart)
+    if [ -x "$CH/restart" ]; then
+      "$CH/restart"
+      echo "Готово, перезапущено."
+    else
+      echo "Сейчас перезапускать нечего."
+    fi
+    ;;
   reset)
+    teardown_all
     echo "1 0" > "$STATE"
-    run_setup "$LESSONS/ch1"
+    rm -f "$FRAGS"
+    run_hook "$LESSONS/ch1" setup
     echo "Прогресс сброшен."
     ;;
   goto)
     if [ -n "$KENJI_DEV" ] && [ -d "$LESSONS/ch$2" ]; then
+      teardown_all
       echo "$2 0" > "$STATE"
       echo "Переход к главе $2 (режим разработки)."
     else
@@ -59,29 +99,34 @@ case "$1" in
       echo
       read -r -p "Нажми Enter, чтобы начать... "
       echo
-      run_setup "$CH"
+      run_hook "$CH" setup
       echo "$ch 1" > "$STATE"
-      cat "$CH/1.txt"
-    elif bash "$CH/$step.check"; then
-      if [ "$step" -eq "$total" ]; then
-        echo "$((ch + 1)) 0" > "$STATE"
-        echo "Верно!"
-        echo
-        cat "$CH/end.txt"
-        if [ "$((ch + 1))" -le "$total_ch" ]; then
+      show "$CH/1.txt"
+    else
+      run_hook "$CH" ensure "$step"
+      if bash "$CH/$step.check"; then
+        if [ "$step" -eq "$total" ]; then
+          echo "$((ch + 1)) 0" > "$STATE"
+          echo "Верно!"
           echo
-          echo "История продолжается. Введи: kenji"
+          show "$CH/end.txt"
+          run_hook "$CH" finish
+          run_hook "$CH" teardown
+          if [ "$((ch + 1))" -le "$total_ch" ]; then
+            echo
+            echo "История продолжается. Введи: kenji"
+          fi
+        else
+          next=$((step + 1))
+          echo "$ch $next" > "$STATE"
+          echo "Верно!"
+          echo
+          show "$CH/$next.txt"
         fi
       else
-        next=$((step + 1))
-        echo "$ch $next" > "$STATE"
-        echo "Верно!"
-        echo
-        cat "$CH/$next.txt"
+        echo "Пока не то."
+        echo "Нужна подсказка? Введи: kenji hint"
       fi
-    else
-      echo "Пока не то."
-      echo "Нужна подсказка? Введи: kenji hint"
     fi
     ;;
 esac

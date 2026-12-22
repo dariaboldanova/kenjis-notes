@@ -1,0 +1,10 @@
+#!/bin/bash
+# Конец главы 4: расшифровываем приглашение ключом из ~/work/final.txt.
+d="$(dirname "$(readlink -f "$0")")"
+key=$(tr -d '[:space:]' < "$HOME/work/final.txt")
+echo
+echo "================================="
+KENJI_KEY="$key" openssl enc -d -aes-256-cbc -pbkdf2 -in "$d/invitation.enc" -pass env:KENJI_KEY 2>/dev/null \
+  || echo "(не удалось открыть приглашение)"
+echo "================================="
+exit 0

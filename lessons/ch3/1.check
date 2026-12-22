@@ -1,0 +1,5 @@
+f="$HOME/work/pid.txt"
+[ -s "$f" ] || exit 1
+name=$(cat "$HOME/.kenji/ref/ch3.name")
+want=$(pgrep -u "$(id -u)" -x "$name")
+[ -n "$want" ] && [ "$(tr -d '[:space:]' < "$f")" = "$want" ]

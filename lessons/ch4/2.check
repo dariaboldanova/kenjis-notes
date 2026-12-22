@@ -1,0 +1,12 @@
+d="$HOME/work/handover"
+s="$d/run.sh"
+log="$HOME/work/handover.log"
+token=$(cat "$HOME/.kenji/ref/ch4.token")
+[ -x "$s" ] || exit 1
+[ -f "$log" ] && grep -q "$token" "$log" || exit 1
+for p in "$d" "$s"; do
+  m=$(stat -c %a "$p")
+  # открытым на запись для всех быть нельзя
+  [ $(( 8#$m & 2 )) -eq 0 ] || exit 1
+done
+exit 0

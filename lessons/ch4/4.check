@@ -1,0 +1,3 @@
+w=$(env -u TMUX tmux list-windows -t smena -F '#W' 2>/dev/null) || exit 1
+echo "$w" | grep -qx notes || exit 1
+echo "$w" | grep -qx work

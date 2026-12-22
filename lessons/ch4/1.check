@@ -1,0 +1,5 @@
+f="$HOME/work/word.txt"
+[ -s "$f" ] || exit 1
+[ "$(tr -d '[:space:]' < "$f")" = "$(tr -d '[:space:]' < "$HOME/.kenji/ref/ch4.word")" ] || exit 1
+# сессия жива и все четыре окна на месте
+[ "$(env -u TMUX tmux list-windows -t zvezda 2>/dev/null | wc -l)" -ge 4 ]

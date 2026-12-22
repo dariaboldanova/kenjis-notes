@@ -1,0 +1,180 @@
+#!/usr/bin/env python3
+# setup главы 4: сессия tmux Кэндзи, закрытая папка передачи дел, ноты песни.
+#   setup            полная подготовка (всё заново)
+#   setup --start    поднять сессию Кэндзи, если её нет
+#   setup --restart  пересоздать сессию Кэндзи (данные не трогаем)
+import os
+import random
+import shutil
+import subprocess
+import sys
+
+home = os.path.expanduser("~")
+work = os.path.join(home, "work")
+ref = os.path.join(home, ".kenji", "ref")
+notesdir = os.path.join(home, ".kenji", "ch4", "notes")
+handover = os.path.join(work, "handover")
+
+SESSION = "zvezda"                      # сессия Кэндзи
+YEARS = ["1978", "1980", "1991", "1999"]
+WORDS = ["hanabi", "ramune", "sakura", "takoyaki", "origami", "kintaro"]
+
+# Записки Кэндзи: по одной на окно сессии. WORD_HERE заменится словом-кодом.
+NOTES = {
+    "1978": """=== 1978 ===
+Мне четырнадцать. Space Invaders, очередь до самой лестницы.
+Я чинил журнал рекордов, и когда на стене повесили плакат,
+третьей строчкой там стояло моё имя. Сато-сан сказал:
+приходи завтра после школы.
+""",
+    "1980": """=== 1980 ===
+Pac-Man. Я смотрел на лабиринт и видел карту: комнаты,
+коридоры, тоннели. Сато-сан пустил меня к терминалу в
+подсобке и сказал: нарисуешь карту, поймёшь игру.
+""",
+    "1991": """=== 1991 ===
+Моя игра не нашла публики, и я вернулся к Сато-сану. В зале
+Street Fighter II: проигравший отходит и встаёт в очередь
+снова. Отойти не стыдно. Стыдно не встать.
+""",
+    "1999": """=== 1999 ===
+Я ухожу в стартап, делать свои игры. Зал не бросаю: искал,
+кому оставить свои дела, и нашёл Дарью. Однажды к нам на второй этаж заглянула Дарья.
+После смены мы с Сато-саном шли на крышу, он раскуривал
+кальян, и мы разбирали, что вышло, а что нет.
+
+Слово для замены: WORD_HERE
+Всё остальное в man.
+""",
+}
+
+README = """Это папка передачи дел. Я закрыл её, чтобы туда не лез
+кто попало. Открой её для себя, но не для всех: папка,
+открытая на запись всем подряд, это приглашение всё сломать.
+
+Внутри run.sh. Запусти его, так принимают смену.
+"""
+
+# TOKEN_HERE: случайная метка, по ней проверка узнаёт, что скрипт запускали
+RUN_SH = """#!/bin/bash
+# приём смены
+echo "смена принята: TOKEN_HERE" >> "$HOME/work/handover.log"
+echo "Смена принята. До субботы."
+"""
+
+# Пасхалка: «старый код» в скрытом файле. Подставь сюда настоящий.
+SNIPPET = """# нашёл в старой папке, не помню чьё
+y = 7
+
+
+def g(a=y):
+    return a * 3 - 2 * y + 1
+
+
+print(g())
+"""
+
+
+def tmux(*args):
+    env = dict(os.environ)
+    env.pop("TMUX", None)               # если kenji запустили изнутри tmux
+    return subprocess.run(["tmux", *args], capture_output=True, text=True, env=env)
+
+
+def has(name):
+    return tmux("has-session", "-t", name).returncode == 0
+
+
+def put(path, text, mode=0o644):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w") as f:
+        f.write(text)
+    os.chmod(path, mode)
+
+
+def read(name):
+    with open(os.path.join(ref, name)) as f:
+        return f.read().strip()
+
+
+def write_notes():
+    word = read("ch4.word")
+    for year, text in NOTES.items():
+        put(os.path.join(notesdir, year + ".txt"), text.replace("WORD_HERE", word))
+
+
+def make_session():
+    # сессия Кэндзи: по окну на каждую записку; в каждом окне после записки
+    # остаётся обычная оболочка
+    if shutil.which("tmux") is None:
+        print("Нужен tmux. Поставь: sudo apt install tmux")
+        sys.exit(1)
+    write_notes()
+    tmux("kill-session", "-t", SESSION)
+    for i, year in enumerate(YEARS):
+        cmd = "cat %s; exec bash" % os.path.join(notesdir, year + ".txt")
+        if i == 0:
+            tmux("new-session", "-d", "-s", SESSION, "-x", "100", "-y", "30", "-n", year, cmd)
+        else:
+            tmux("new-window", "-t", SESSION, "-n", year, cmd)
+    tmux("select-window", "-t", SESSION + ":" + YEARS[0])
+
+
+def make_handover():
+    # закрытая папка (права 000): игрок должен сам открыть её для себя
+    if os.path.isdir(handover):
+        os.chmod(handover, 0o700)
+        shutil.rmtree(handover, ignore_errors=True)
+    os.makedirs(handover)
+    put(os.path.join(handover, "README.txt"), README)
+    put(os.path.join(handover, "run.sh"), RUN_SH.replace("TOKEN_HERE", read("ch4.token")))
+    put(os.path.join(handover, ".old_snippet.py"), SNIPPET)
+    os.chmod(handover, 0o000)
+
+
+def make_rhythm():
+    # ноты песни: ~100000 чисел. Нужен наибольший счёт без соседних нот.
+    # Берём такое зерно, где жадный выбор и «через одну» дают неверный ответ.
+    n = 100000
+    for seed in range(1999, 2100):
+        rnd = random.Random(seed)
+        vals = [rnd.randrange(1, 1001) for _ in range(n)]
+        p2 = p1 = 0
+        for x in vals:
+            p2, p1 = p1, max(p1, p2 + x)
+        best = p1
+        taken = [False] * n
+        greedy = 0
+        for i in sorted(range(n), key=lambda i: -vals[i]):
+            if (i == 0 or not taken[i - 1]) and (i == n - 1 or not taken[i + 1]):
+                taken[i] = True
+                greedy += vals[i]
+        if greedy != best and sum(vals[0::2]) != best and sum(vals[1::2]) != best:
+            break
+    put(os.path.join(work, "rhythm.txt"), "\n".join(map(str, vals)) + "\n")
+    return best
+
+
+def full_setup():
+    tmux("kill-session", "-t", SESSION)
+    tmux("kill-session", "-t", "smena")
+    os.makedirs(ref, exist_ok=True)
+    rnd = random.Random(1999)
+    put(os.path.join(ref, "ch4.word"), rnd.choice(WORDS) + "\n")
+    put(os.path.join(ref, "ch4.token"), "%06x" % rnd.randrange(16 ** 6) + "\n")
+    make_session()
+    make_handover()
+    put(os.path.join(ref, "ch4.score"), str(make_rhythm()) + "\n")
+    for old in ("word.txt", "score.txt", "handover.log", "final.txt"):
+        p = os.path.join(work, old)
+        if os.path.exists(p):
+            os.remove(p)
+
+
+if "--restart" in sys.argv:
+    make_session()
+elif "--start" in sys.argv:
+    if not has(SESSION):
+        make_session()
+else:
+    full_setup()

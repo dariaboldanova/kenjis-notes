@@ -1,0 +1,8 @@
+name=$(cat "$HOME/.kenji/ref/ch3.name")
+u=$(id -u)
+pgrep -u "$u" -x "$name" > /dev/null && exit 1
+pgrep -u "$u" -x zal-watch > /dev/null && exit 1
+for n in invaders geebee pacman sf2; do
+  pgrep -u "$u" -x "$n" > /dev/null || exit 1
+done
+exit 0

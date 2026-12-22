@@ -1,0 +1,18 @@
+#!/bin/bash
+# Использование: make-invitation "слово1-слово2-слово3-слово4" файл_с_текстом
+# Создаёт lessons/ch4/invitation.enc (зашифрованное приглашение) и
+# lessons/ch4/key.check (хэш ключа для проверки). Ключ нигде не хранится.
+ROOT="$(dirname "$(dirname "$(readlink -f "$0")")")"
+code="$1"
+src="$2"
+if [ -z "$code" ] || [ ! -f "$src" ]; then
+  echo 'Использование: dev/make-invitation "слово1-слово2-слово3-слово4" dev/invitation.txt'
+  exit 1
+fi
+key=$(printf '%s' "$code" | sha256sum | cut -c1-16)
+KENJI_KEY="$key" openssl enc -aes-256-cbc -pbkdf2 -salt -in "$src" \
+  -out "$ROOT/lessons/ch4/invitation.enc" -pass env:KENJI_KEY || exit 1
+printf '%s' "$key" | sha256sum | cut -d' ' -f1 > "$ROOT/lessons/ch4/key.check"
+echo "Код:   $code"
+echo "Ключ:  $key"
+echo "Создано: lessons/ch4/invitation.enc и key.check"

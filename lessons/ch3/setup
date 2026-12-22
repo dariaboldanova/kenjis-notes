@@ -1,0 +1,141 @@
+#!/usr/bin/env python3
+# setup главы 3: запускает «аппараты», сторожа и журнал платы.
+#   setup            полная подготовка (всё заново)
+#   setup --start    только поднять процессы, если они не живы
+#   setup --restart  перезапустить все процессы (данные и журнал не трогаем)
+import os
+import random
+import subprocess
+import sys
+import time
+
+home = os.path.expanduser("~")
+work = os.path.join(home, "work")
+logs = os.path.join(work, "arcade")                     # журналы аппаратов
+ref = os.path.join(home, ".kenji", "ref")               # тайник с ответами
+bindir = os.path.join(home, ".kenji", "ch3", "bin")     # сами «аппараты»
+uid = str(os.getuid())
+
+NAME = "meiro"                          # игра Кэндзи: она и зависла
+OTHERS = ["invaders", "geebee", "pacman", "sf2"]
+WATCH = "zal-watch"
+
+# Исправный аппарат: раз в 2 секунды пишет строку в свой журнал.
+# Имя процесса совпадает с именем файла, поэтому в ps он виден по имени игры.
+HEALTHY = '''#!/bin/bash
+me=$(basename "$0")
+while true; do
+  echo "$(date '+%F %T') $me ok" >> "$HOME/work/arcade/$me.log"
+  sleep 2
+done
+'''
+
+# Зависший аппарат: ничего не пишет и не слушается вежливых сигналов.
+HUNG = '''#!/bin/bash
+trap '' TERM INT HUP
+while true; do
+  sleep 1
+done
+'''
+
+# Сторож: если аппарат $1 упал, запускает его заново.
+WATCHER = '''#!/bin/bash
+bin="$HOME/.kenji/ch3/bin"
+while true; do
+  if ! pgrep -u "$(id -u)" -x "$1" > /dev/null; then
+    "$bin/$1" &
+  fi
+  sleep 2
+done
+'''
+
+
+def running(name):
+    # есть ли живой процесс с таким именем
+    return subprocess.run(["pgrep", "-u", uid, "-x", name],
+                          capture_output=True).returncode == 0
+
+
+def stop_all():
+    # сначала сторож, чтобы он не успел поднять аппарат обратно;
+    # жёстко (-9): зависший аппарат вежливые сигналы игнорирует
+    for n in [WATCH, NAME] + OTHERS:
+        subprocess.run(["pkill", "-9", "-u", uid, "-x", n])
+    time.sleep(0.3)
+
+
+def write_script(name, text):
+    os.makedirs(bindir, exist_ok=True)
+    path = os.path.join(bindir, name)
+    with open(path, "w") as f:
+        f.write(text)
+    os.chmod(path, 0o755)
+
+
+def launch(path, *args):
+    # отдельная сессия: процессы переживут закрытие терминала
+    subprocess.Popen([path, *args], stdin=subprocess.DEVNULL,
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                     start_new_session=True)
+
+
+def start_all():
+    os.makedirs(logs, exist_ok=True)
+    for n in OTHERS:
+        write_script(n, HEALTHY)
+    write_script(NAME, HUNG)
+    write_script(WATCH, WATCHER)
+    for n in OTHERS:
+        launch(os.path.join(bindir, n))
+    launch(os.path.join(bindir, WATCH), NAME)   # сторож сам запустит meiro
+    for _ in range(50):                          # ждём, пока все поднимутся
+        if running(NAME) and all(running(n) for n in OTHERS):
+            break
+        time.sleep(0.1)
+
+
+def make_logs():
+    # Журналы с историей. У зависшего аппарата последняя запись 20 минут назад.
+    os.makedirs(logs, exist_ok=True)
+    now = time.time()
+    for n in OTHERS + [NAME]:
+        end = now - (1200 if n == NAME else 0)
+        lines = [time.strftime("%F %T", time.localtime(end - i * 2)) + " " + n + " ok"
+                 for i in range(8, 0, -1)]
+        path = os.path.join(logs, n + ".log")
+        with open(path, "w") as f:
+            f.write("\n".join(lines) + "\n")
+        if n == NAME:
+            os.utime(path, (end, end))           # время изменения тоже старое
+
+
+def full_setup():
+    stop_all()
+    make_logs()
+    os.makedirs(ref, exist_ok=True)
+    # номер первой сбойной записи журнала платы (из миллиона), зерно фиксировано
+    k = random.Random(1991).randrange(150000, 850000)
+    with open(os.path.join(ref, "ch3.first_fail"), "w") as f:
+        f.write(str(k) + "\n")
+    with open(os.path.join(ref, "ch3.name"), "w") as f:
+        f.write(NAME + "\n")
+    # стираем следы прошлого прохождения
+    for old in (os.path.join(ref, "ch3.probes"),
+                os.path.join(work, "pid.txt"),
+                os.path.join(work, "first_fail.txt"),
+                os.path.join(work, "graceful.log")):
+        if os.path.exists(old):
+            os.remove(old)
+    start_all()
+
+
+if "--restart" in sys.argv:
+    stop_all()
+    start_all()
+elif "--start" in sys.argv:
+    # страховка: если процессы не живы (например, после перезапуска), поднять
+    if not running(OTHERS[0]):
+        stop_all()
+        start_all()
+else:
+    full_setup()

@@ -1,0 +1,5 @@
+#!/bin/bash
+# Закрыть сессию Кэндзи (конец главы или сброс). Сессию smena, которую
+# оставил игрок, не трогаем.
+env -u TMUX tmux kill-session -t zvezda 2>/dev/null
+exit 0

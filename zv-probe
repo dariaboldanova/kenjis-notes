@@ -1,0 +1,31 @@
+#!/bin/bash
+# zv-probe N: показать N-ю запись журнала платы (ОК или СБОЙ).
+# Старый диск: не больше 25 обращений за 10 минут.
+REF="$HOME/.kenji/ref"
+LOG="$REF/ch3.probes"
+LIMIT=25
+WINDOW=600
+TOTAL=1000000
+
+n="$1"
+case "$n" in
+  ''|*[!0-9]*) echo "Использование: zv-probe НОМЕР (от 1 до $TOTAL)"; exit 2 ;;
+esac
+if [ "$n" -lt 1 ] || [ "$n" -gt "$TOTAL" ]; then
+  echo "Нет такой записи. В журнале записи с 1 по $TOTAL."
+  exit 2
+fi
+[ -f "$REF/ch3.first_fail" ] || { echo "Журнал пока недоступен."; exit 3; }
+
+now=$(date +%s)
+recent=0
+if [ -f "$LOG" ]; then
+  recent=$(awk -v t=$((now - WINDOW)) '$1 > t' "$LOG" | wc -l | tr -d ' ')
+fi
+if [ "$recent" -ge "$LIMIT" ]; then
+  echo "Диск перегрелся: больше $LIMIT обращений за 10 минут нельзя. Подожди."
+  exit 1
+fi
+echo "$now $n" >> "$LOG"
+k=$(cat "$REF/ch3.first_fail")
+if [ "$n" -lt "$k" ]; then echo "$n ОК"; else echo "$n СБОЙ"; fi

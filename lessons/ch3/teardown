@@ -1,0 +1,8 @@
+#!/bin/bash
+# Остановить все аппараты и сторожа (конец главы или сброс игры).
+name=$(cat "$HOME/.kenji/ref/ch3.name" 2>/dev/null || echo meiro)
+# жёстко (-9): зависший аппарат вежливые сигналы игнорирует
+for n in zal-watch "$name" invaders geebee pacman sf2; do
+  pkill -9 -u "$(id -u)" -x "$n"
+done
+exit 0

@@ -1,0 +1,3 @@
+f="$HOME/work/score.txt"
+[ -s "$f" ] || exit 1
+[ "$(tr -d '[:space:]' < "$f")" = "$(tr -d '[:space:]' < "$HOME/.kenji/ref/ch4.score")" ]

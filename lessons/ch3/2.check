@@ -1,0 +1,3 @@
+f="$HOME/work/first_fail.txt"
+[ -s "$f" ] || exit 1
+[ "$(tr -d '[:space:]' < "$f")" = "$(tr -d '[:space:]' < "$HOME/.kenji/ref/ch3.first_fail")" ]
