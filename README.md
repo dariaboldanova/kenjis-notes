@@ -54,7 +54,9 @@
 
 ## Как играть
 
-Игру можно запустить прямо в GitHub Codespaces.
+Есть два способа запустить игру.
+
+### Вариант 1. GitHub Codespaces
 
 1. Открой репозиторий и нажми **Code → Codespaces → Create codespace on main**.
 2. Дождись загрузки среды.
@@ -62,6 +64,33 @@
 
 ```bash
 ./kenji
+```
+
+### Вариант 2. Docker
+
+Нужен установленный Docker. В образе уже есть всё необходимое.
+
+```bash
+docker build -f docker/Dockerfile -t kenjis-notes .
+docker run -it --name kenjis-notes kenjis-notes
+```
+
+Внутри контейнера запусти:
+
+```bash
+./kenji
+```
+
+Прогресс хранится в контейнере `kenjis-notes`. Вернуться в него позже:
+
+```bash
+docker start -ai kenjis-notes
+```
+
+Начать заново:
+
+```bash
+docker rm -f kenjis-notes
 ```
 
 ### Команды
